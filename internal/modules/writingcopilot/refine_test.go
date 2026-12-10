@@ -49,6 +49,26 @@ func TestBuildRefineMessageKeepsPremiumBaseline(t *testing.T) {
 	}
 }
 
+func TestBuildPromptOverridesKeepsPerCutLookAndCamera(t *testing.T) {
+	block := buildPromptOverrides([]refinePromptOverride{
+		{Index: 1, LookID: "three-point", LookIntensity: "medium", CameraMovements: "Slow dolly in"},
+		{Index: 2, Look: "warm natural light", CameraMovements: "Handheld tracking"},
+	}, refineFormatVideo)
+	for _, want := range []string{
+		"PER-CUT LOOK/CAMERA OVERRIDES",
+		"Cut 1:",
+		"LOOK - THREE-POINT",
+		"Slow dolly in",
+		"Cut 2:",
+		"warm natural light",
+		"Handheld tracking",
+	} {
+		if !strings.Contains(block, want) {
+			t.Errorf("buildPromptOverrides() no contiene %q", want)
+		}
+	}
+}
+
 func TestRefineManifestTagsAndRoles(t *testing.T) {
 	manifest := refineManifest([]refineAsset{
 		{Name: "capitan.jpg", Tag: "@capitan.jpg", Kind: "image", Role: "person"},

@@ -34,6 +34,19 @@ type refineAsset struct {
 	Role   string `json:"role"` // person | product | environment | prop | voiceover | music | dialogue
 }
 
+// refinePromptOverride pins a look and/or camera direction to one cut of the
+// refined prompt. It wins over the global look/camera for that cut.
+type refinePromptOverride struct {
+	Index           int    `json:"index"`
+	Look            string `json:"look"`
+	LookID          string `json:"look_id"`
+	LookIntensity   string `json:"look_intensity"`
+	LookSource      string `json:"look_source"`
+	LookRef         string `json:"look_ref"`
+	Lighting        string `json:"lighting"`
+	CameraMovements string `json:"camera_movements"`
+}
+
 // refineRequest is POST /writing-copilot/refine.
 type refineRequest struct {
 	Prompt          string        `json:"prompt"`
@@ -52,7 +65,9 @@ type refineRequest struct {
 	LookRef         string        `json:"look_ref"`
 	Lighting        string        `json:"lighting"`
 	CameraMovements string        `json:"camera_movements"`
-	Notes           string        `json:"notes"`
+	// PromptOverrides pins a look/camera to specific cuts of the answer.
+	PromptOverrides []refinePromptOverride `json:"prompt_overrides"`
+	Notes           string                 `json:"notes"`
 	// UserInstruction is the free-form improvement the user wants for the
 	// prompt. It is a specific adjustment: the premium baseline still applies.
 	UserInstruction string `json:"user_instruction"`
@@ -105,7 +120,9 @@ PROMPT 1 de 1 | SHORT TITLE IN UPPERCASE
 
 9. Treat this as a fresh prompt unless the manifest contains a video reference. Never assume a source video exists, never write "the reference", "the master", "frame-by-frame", "matching @video1" or similar when no video asset is in the manifest. Build the shot from the user's prompt, the look and the camera direction.
 
-10. The premium standard is mandatory and always applies, even when the user gives a short prompt or no instruction. If a USER REFINEMENT REQUEST is present, treat it as a specific adjustment on top of that baseline: apply the requested change, but never remove or weaken the premium layers (acting direction, micro-expressions, emotion, scene mood, camera/color, composition, texture). If the request conflicts with the baseline, keep the baseline and adapt the request.`
+10. The premium standard is mandatory and always applies, even when the user gives a short prompt or no instruction. If a USER REFINEMENT REQUEST is present, treat it as a specific adjustment on top of that baseline: apply the requested change, but never remove or weaken the premium layers (acting direction, micro-expressions, emotion, scene mood, camera/color, composition, texture). If the request conflicts with the baseline, keep the baseline and adapt the request.
+
+11. If PER-CUT LOOK/CAMERA OVERRIDES are present, apply each look and camera direction to its own cut only; that per-cut choice wins over the global look/camera for that cut, without removing any premium layer.`
 
 const mandatoryBaseline = `MANDATORY PREMIUM BASELINE (always apply to every cut and image, even if the user does not ask for it): character objective and acting direction, facial micro-expressions, emotional subtext, body language, scene mood and atmosphere, motivated camera movement, lens and framing, composition, light direction and color, and physical texture/realism (skin pores, fabric, props, environment). The user adjustment is additive: it may change specific details, but it must never remove or weaken these layers.`
 
@@ -307,6 +324,9 @@ func buildRefineMessage(req refineRequest, format string, shots int) string {
 		sections = append(sections, "ADDITIONAL NOTES:\n"+notes)
 	}
 	sections = append(sections, mandatoryBaseline)
+	if overrides := buildPromptOverrides(req.PromptOverrides, format); overrides != "" {
+		sections = append(sections, overrides)
+	}
 	if instruction := strings.TrimSpace(req.UserInstruction); instruction != "" {
 		sections = append(sections, "USER REFINEMENT REQUEST (specific adjustment on top of the mandatory baseline; apply it without removing premium layers):\n"+instruction)
 	}
@@ -337,6 +357,42 @@ func refineLookBlock(req refineRequest, format string) string {
 		return assembled
 	}
 	return strings.TrimSpace(req.Lighting)
+}
+
+// buildPromptOverrides writes the per-cut look and camera block. Each cut keeps
+// its own direction; cuts without an override keep the global choice.
+func buildPromptOverrides(overrides []refinePromptOverride, format string) string {
+	if len(overrides) == 0 {
+		return ""
+	}
+	blocks := make([]string, 0, len(overrides))
+	for _, override := range overrides {
+		if override.Index < 1 || override.Index > maxShotsPerPiece {
+			continue
+		}
+		lines := []string{fmt.Sprintf("Cut %d:", override.Index)}
+		look := refineLookBlock(refineRequest{
+			Look:          override.Look,
+			LookID:        override.LookID,
+			LookIntensity: override.LookIntensity,
+			LookSource:    override.LookSource,
+			LookRef:       override.LookRef,
+			Lighting:      override.Lighting,
+		}, format)
+		if look != "" {
+			lines = append(lines, "LOOK:\n"+look)
+		}
+		if camera := strings.TrimSpace(override.CameraMovements); camera != "" {
+			lines = append(lines, "CAMERA:\n"+camera)
+		}
+		if len(lines) > 1 {
+			blocks = append(blocks, strings.Join(lines, "\n"))
+		}
+	}
+	if len(blocks) == 0 {
+		return ""
+	}
+	return "PER-CUT LOOK/CAMERA OVERRIDES (apply each to its own cut; they win over the global look/camera for that cut):\n" + strings.Join(blocks, "\n\n")
 }
 
 // refineManifest builds one line per asset, describing what the tag represents.

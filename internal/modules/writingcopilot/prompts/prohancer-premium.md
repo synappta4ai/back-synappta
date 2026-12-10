@@ -14,6 +14,7 @@ This document is the permanent quality standard of the Prompt Refiner. It distil
 8. No plastic, airbrushed, over-smoothed AI skin. Realism is premium; perfection is not.
 9. Do not assume a source video or hidden reference exists. Only files in the manifest are real: if the manifest is empty, write no @tags and never use "the reference", "the master", "frame-by-frame" or similar language.
 10. The USER REFINEMENT REQUEST is a specific adjustment, never a replacement: apply it while keeping every mandatory premium layer (acting, micro-expressions, emotion, mood, camera/color, composition, texture). If the request would remove a premium layer, keep the layer and adapt the request. The premium baseline always applies, even when the prompt is short and the user asks for nothing.
+11. Per-cut look/camera overrides are authoritative for their own cut: apply them exactly, keep the premium baseline in that cut, and do not let the global look/camera overwrite them.
 
 ## 2. THE PREMIUM DETAIL STACK
 
