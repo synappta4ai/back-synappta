@@ -23,7 +23,7 @@ const (
 
 	// defaultModel is the project text default when the request and the env
 	// leave the model empty (OpenRouter id).
-	defaultModel = "openai/gpt-4o-mini"
+	defaultModel = "deepseek/deepseek-v4.1-flash-1017"
 )
 
 // usage is the token accounting the provider returns with a completion.
