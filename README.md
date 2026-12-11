@@ -264,3 +264,12 @@ deploy.
 `scripts/deploy-sslip.sh` (binario suelto en `187.124.148.219`) quedó
 **obsoleto**: ese host responde 404 a `/healthz` y `/readyz`.
 
+### Aviso de despliegue
+
+Al arrancar, la API espera 5 s (para no anunciar un boot que no queda arriba) y
+postea `🚀 Synapta desplegada — v<VERSION>` a los canales externos del tenant
+(Telegram, Slack…) configurados en `Admin → Notificaciones`
+(`/api/v1/notify/channels`). Corre en segundo plano: un canal roto no demora ni
+tumba el arranque, y sin canales no se envía nada.
+
+
