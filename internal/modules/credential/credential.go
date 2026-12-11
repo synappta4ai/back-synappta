@@ -576,6 +576,7 @@ func (m *Module) Register(rg *gin.RouterGroup, authMw, tenantMw, adminMw gin.Han
 	g.Use(authMw, tenantMw)
 	{
 		g.GET("", m.priv("List"))
+		g.GET("/balances", m.priv("Balances"))
 		g.PUT("", adminMw, m.priv("Upsert"))
 		g.DELETE("/:provider", adminMw, m.priv("Delete"))
 	}
@@ -591,6 +592,8 @@ func (m *Module) priv(method string) gin.HandlerFunc {
 		switch method {
 		case "List":
 			hdl.List(c)
+		case "Balances":
+			hdl.Balances(c)
 		case "Upsert":
 			hdl.Upsert(c)
 		case "Delete":

@@ -143,6 +143,21 @@ Key rules:
 - Clients render `cr` as provider credits (Higgsfield) next to the USD
   equivalent, with explanatory tooltips.
 
+## Provider balances & prompt translation
+
+- `GET /api/v1/credentials/balances` feeds the navbar credit indicator.
+  - OpenRouter: `GET /credits` (needs a management key; inference-only keys get
+    a 403 that the endpoint reports as provider `error`).
+  - Higgsfield: `GET /models/usage` (completed generations of the current month).
+    The public Higgsfield API has **no balance endpoint**; without
+    `HIGGSFIELD_BUDGET_USD` (or `budget_usd` in the credential extra) the
+    provider reports `usage_only` with the monthly spend. Never invent a
+    balance.
+- `POST /api/v1/writing-copilot/translate` translates prompts EN↔ES and
+  restores `@tags`, `TIMECODE` and `PROMPT` header lines from the source.
+- Default writing-copilot brain: `deepseek/deepseek-v4.1-flash-1017`
+  (`LLM_MODEL_WRITING_COPILOT` still overrides it).
+
 ## Versionamiento antes de push
 
 Si tocás un archivo de este repo, **actualizá la versión antes de hacer push**. No commitees código sin subir la versión correspondiente. Un cambio lógico por commit; la versión va en un commit `chore` separado del commit de código.

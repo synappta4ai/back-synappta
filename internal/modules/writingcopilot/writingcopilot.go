@@ -104,6 +104,8 @@ func (m *Module) Register(rg *gin.RouterGroup, authMw, tenantMw, _ gin.HandlerFu
 	{
 		g.GET("/availability", m.Availability)
 		g.POST("/chat", m.Chat)
+		g.POST("/translate", m.Translate)
+		m.registerRefine(g)
 	}
 }
 
