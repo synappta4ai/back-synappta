@@ -52,8 +52,9 @@ synapta/
 │   ├── e2e_http.py            # E2E HTTP: login → modelos → generar → artifact
 │   ├── sync-remote-media.mjs  # trae al ./uploads local los medios que solo
 │   │                          # existen en el despliegue remoto (idempotente)
-│   └── deploy-sslip.sh        # deploy del binario linux al host remoto:
-│                              # respalda, reemplaza, reinicia y checa /readyz
+│   └── deploy-docker.sh       # deploy al host docker (back-dev.synappta.cloud):
+│                              # descubre el compose, pull --ff-only, rebuild
+│                              # y espera /healthz (deploy-sslip.sh obsoleto)
 └── internal/
     ├── db/                    # pgx + pool limits + quote ident
     ├── worker/                # cliente gRPC stateless del inference worker
@@ -233,3 +234,33 @@ docker compose up -d --build   # Postgres + API en :8099
 ```
 
 En el contenedor, `BM_WORKER_ADDR` apunta al host con `host.docker.internal:50051`.
+
+## Despliegue
+
+El ambiente se sirve en `back-dev.synappta.cloud` desde un host con nginx +
+docker compose (`179.236.65.62`). **Ningún merge despliega por sí solo**: no
+hay CI ni webhooks; el deploy es un comando.
+
+```bash
+bash scripts/deploy-docker.sh            # rama develop por defecto
+bash scripts/deploy-docker.sh develop
+```
+
+El script entra por SSH, descubre el `working_dir` del servicio `api` por las
+labels de compose, hace `git fetch` + `checkout` + `pull --ff-only`, reconstruye
+la imagen y espera `/healthz` con 200. Nunca toca el `.env` del servidor.
+
+Verificar que el deploy llegó (sin acceso al host):
+
+```bash
+curl -s https://back-dev.synappta.cloud/healthz   # {"status":"ok","version":"X"}
+```
+
+Si la `version` del endpoint no coincide con `VERSION` del repo, el deploy no
+corrió. `/readyz` en 503 con `worker: DeadlineExceeded` significa que el worker
+de inferencia no está arriba (`host.docker.internal:50051`), no un fallo del
+deploy.
+
+`scripts/deploy-sslip.sh` (binario suelto en `187.124.148.219`) quedó
+**obsoleto**: ese host responde 404 a `/healthz` y `/readyz`.
+
