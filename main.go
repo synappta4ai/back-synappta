@@ -429,6 +429,14 @@ func main() {
 		}
 	}()
 
+	// Aviso de despliegue a los canales externos del tenant (Telegram, Slack…):
+	// espera unos segundos a que el arranque esté sano y corre en segundo plano,
+	// para no anunciar ni demorar un boot que no va a quedar arriba.
+	go func() {
+		time.Sleep(5 * time.Second)
+		manager.NotifyDeploy(version, cfg.Env)
+	}()
+
 	// Wait for interrupt signal.
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)

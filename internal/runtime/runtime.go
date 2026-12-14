@@ -18,6 +18,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -131,6 +132,28 @@ func (m *Manager) NotifyTenantChannels(tenantID int64, title, body string, data 
 		return
 	}
 	notify.NewService(notify.NewStore(pool, m.cfg.EncryptionKey)).SendToUser(0, title, body, data)
+}
+
+// NotifyDeploy anuncia el arranque de la API a los canales externos de cada
+// tenant activo (Telegram, Slack…). Lo llama main una sola vez por boot, en
+// segundo plano: un canal mal configurado no puede retrasar ni tumbar el
+// arranque, y los tenants sin canales simplemente no reciben nada.
+func (m *Manager) NotifyDeploy(version, env string) {
+	tenants, err := m.reg.ListActiveTenants()
+	if err != nil {
+		log.Printf("[runtime] aviso de deploy: %v", err)
+		return
+	}
+	title := "🚀 Synapta desplegada — v" + version
+	body := "API en " + env + " · " + time.Now().Format("2006-01-02 15:04")
+	for _, t := range tenants {
+		m.NotifyTenantChannels(t.ID, title, body, map[string]string{
+			"type":    "deploy",
+			"version": version,
+			"env":     env,
+		})
+	}
+	log.Printf("[runtime] aviso de deploy v%s enviado a %d tenant(s)", version, len(tenants))
 }
 
 // NotifyTenantAdmin deja el aviso en la campanita del admin y lo pushea al
