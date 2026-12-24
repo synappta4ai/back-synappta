@@ -148,8 +148,11 @@ func (s *Core) trackVideoMetadata(taskID string, createdAt time.Time, resourceTy
 		if md.Progress > 99 {
 			md.Progress = 99
 		}
-		if e := elapsedVideoPercent(time.Since(createdAt), expectedVideoDuration(modelName)); e > md.Progress {
-			md.Progress = e
+		// La estimación por tiempo sólo rellena cuando el proveedor no
+		// informa progreso: si el worker dice 11%, no lo pisamos con 90%
+		// calculado por reloj (el job puede tardar más de lo previsto).
+		if md.Progress == 0 {
+			md.Progress = elapsedVideoPercent(time.Since(createdAt), expectedVideoDuration(modelName))
 		}
 	}
 
