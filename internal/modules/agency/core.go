@@ -901,6 +901,12 @@ func (s *Core) GetStatusUnified(taskID string) (*StatusResponse, error) {
 		if resp.ProgressPercent == 0 {
 			resp.ProgressPercent = 0
 		}
+	default:
+		// Mientras corre nunca es 100: un job largo se quedaba en
+		// "100% Generando" y parecía colgado.
+		if resp.ProgressPercent > 99 {
+			resp.ProgressPercent = 99
+		}
 	}
 	if rawMap, ok := sr.Raw.(map[string]interface{}); ok {
 		for _, key := range []string{"progress", "percentage", "task_progress"} {

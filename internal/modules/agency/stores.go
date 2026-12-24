@@ -478,7 +478,8 @@ func (s *GenerationLogStore) UpdateMetadataByTaskID(taskID string, md VideoMetad
 		video_ratio = CASE WHEN $5 <> '' THEN $5 ELSE video_ratio END,
 		video_seed = CASE WHEN $6 > 0 THEN $6 ELSE video_seed END,
 		video_fps = CASE WHEN $7 > 0 THEN $7 ELSE video_fps END,
-		progress = GREATEST(progress, $8),
+		progress = CASE WHEN progress >= 100 AND $8 < 100 THEN $8
+		                ELSE GREATEST(progress, $8) END,
 		updated_at = NOW()
 		WHERE task_id = $9 AND deleted_at IS NULL`
 	_, err := s.db.Exec(query,
