@@ -15,10 +15,13 @@ package agencyvideo
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,6 +38,74 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 )
+
+// maximumReferenceImageBytes limita lo que se manda al worker: arriba de esto
+// el job no es un upscale normal (y un archivo enorme sólo infla el payload).
+const maximumReferenceImageBytes = 24 << 20 // 24 MB
+
+// firstImageData devuelve los bytes de la primera imagen del pedido.
+//
+// El core resuelve cada archivo del usuario como data URL (`data:image/png;
+// base64,...`) o como URL pública del servidor. Los dos casos terminan en
+// bytes porque el worker recibe la imagen binaria en `reference_image`.
+func firstImageData(content []agency.ContentItem) []byte {
+	for _, item := range content {
+		if item.Type != "image" || item.DataURL == "" {
+			continue
+		}
+		if raw := decodeDataURL(item.DataURL); len(raw) > 0 {
+			return raw
+		}
+		if raw := downloadImage(item.DataURL); len(raw) > 0 {
+			return raw
+		}
+	}
+	return nil
+}
+
+// decodeDataURL devuelve los bytes de un `data:` URL, o nil si no lo es.
+func decodeDataURL(value string) []byte {
+	if !strings.HasPrefix(value, "data:") {
+		return nil
+	}
+	comma := strings.Index(value, ",")
+	if comma < 0 {
+		return nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(value[comma+1:])
+	if err != nil || len(raw) == 0 || len(raw) > maximumReferenceImageBytes {
+		return nil
+	}
+	return raw
+}
+
+// downloadImage trae una imagen por HTTP (la URL pública que sirve el core
+// para los archivos del usuario). Un fallo devuelve nil: el worker responde
+// con su propio error si el job se queda sin imagen.
+func downloadImage(url string) []byte {
+	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maximumReferenceImageBytes+1))
+	if err != nil || len(raw) == 0 || len(raw) > maximumReferenceImageBytes {
+		return nil
+	}
+	return raw
+}
 
 // streamTimeout bounds a whole generation stream. The inference worker can
 // take a long time for heavy jobs, so this is generous — it only guards
@@ -241,8 +312,11 @@ func (g *DownloadedGenerator) bridgeValidateError(modelName string) error {
 func (g *DownloadedGenerator) Generate(req *agency.GeneratorRequest) (*agency.GeneratorResult, error) {
 	jobID := fmt.Sprintf("syn_%d", time.Now().UnixNano())
 
+	// Imagen de entrada del job: el upscaler (mode "upscale" en el worker)
+	// agranda la primera imagen del pedido.
+	referenceImage := firstImageData(req.Content)
 	prompt := agency.CompileContentText(req.Content)
-	if strings.TrimSpace(prompt) == "" {
+	if strings.TrimSpace(prompt) == "" && len(referenceImage) == 0 {
 		return nil, fmt.Errorf("downloaded models need a text prompt")
 	}
 
@@ -292,6 +366,12 @@ func (g *DownloadedGenerator) Generate(req *agency.GeneratorRequest) (*agency.Ge
 	if mode == "video" {
 		gReq.NumFrames = int32(clampInt(req.Duration*16, 8, 257)) // 16 fps
 	}
+	// Sin imagen el worker responde con un error explícito, así que sólo se
+	// manda cuando el pedido trae una.
+	if len(referenceImage) > 0 {
+		gReq.ReferenceImage = referenceImage
+	}
+
 
 	// Dirección del worker para este job: per-request (Option B) o global.
 	addr := g.effectiveAddr(req.WorkerAddr)
@@ -420,7 +500,8 @@ func (g *DownloadedGenerator) streamJob(ctx context.Context, req *workerpb.Media
 		case "CANCELLED":
 			g.store.fail(req.JobId, "cancelled")
 		default:
-			g.store.progress(req.JobId, ev.Percent, ev.Status)
+			g.store.progress(req.JobId, ev.Percent, ev.Status,
+				ev.CurrentStep, ev.TotalSteps)
 		}
 	})
 }
@@ -472,6 +553,8 @@ func (g *DownloadedGenerator) GetStatus(taskID, apiKey, baseURL, endpoint string
 			"dispatch":      ts.Dispatch,
 			"stream_status": ts.StreamStatus,
 			"progress":      ts.Percent,
+			"current_step":  ts.CurrentStep,
+			"total_steps":   ts.TotalSteps,
 		},
 	}
 	if ts.ErrMsg != "" {
@@ -508,6 +591,8 @@ func (g *DownloadedGenerator) bridgeStatusFromJob(job *workerbridge.Job, taskID 
 			"dispatch":      DispatchBridge,
 			"stream_status": job.StreamStatus,
 			"progress":      job.Progress,
+			"current_step":  job.CurrentStep,
+			"total_steps":   job.TotalSteps,
 			// Diagnóstico de la cola: a qué GPU está fijado el job y en qué
 			// estado está la fila. Un job fijado a una máquina que ya no
 			// reclama (o una fila que quedó 'running' sin ejecutor) se ve acá
@@ -606,7 +691,11 @@ type downloadedTask struct {
 	Status       string // config.STATUS_RUNNING until terminal
 	StreamStatus string // worker-side: SUBMITTED | LOADING_MODEL | GENERATING | ...
 	Percent      float64
-	ErrMsg       string
+	// Paso actual y total del denoising (0 = el worker no los informó): el
+	// front muestra "Paso N de X pasos" con ellos.
+	CurrentStep int
+	TotalSteps  int
+	ErrMsg      string
 	LocalURL     string // set on COMPLETED after storing the artifact
 }
 
@@ -644,12 +733,20 @@ func (s *downloadedTaskStore) workerAddr(jobID string) string {
 	return ""
 }
 
-func (s *downloadedTaskStore) progress(jobID string, pct float64, streamStatus string) {
+func (s *downloadedTaskStore) progress(jobID string, pct float64, streamStatus string,
+	currentStep, totalSteps int,
+) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if t, ok := s.tasks[jobID]; ok {
 		t.Percent = pct
 		t.StreamStatus = streamStatus
+		if currentStep > 0 {
+			t.CurrentStep = currentStep
+		}
+		if totalSteps > 0 {
+			t.TotalSteps = totalSteps
+		}
 	}
 }
 

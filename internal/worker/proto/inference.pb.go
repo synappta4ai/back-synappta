@@ -582,6 +582,9 @@ type MediaGenerationRequest struct {
 	CfgScale       float32                `protobuf:"fixed32,11,opt,name=cfg_scale,json=cfgScale,proto3" json:"cfg_scale,omitempty"`
 	Seed           int64                  `protobuf:"varint,12,opt,name=seed,proto3" json:"seed,omitempty"`
 	Loras          []*LoraConfig          `protobuf:"bytes,13,rep,name=loras,proto3" json:"loras,omitempty"`
+	// Imagen de entrada del job (PNG/JPEG): el upscaler la agranda. Vacía en
+	// los modelos de texto a imagen o de texto a video.
+	ReferenceImage []byte `protobuf:"bytes,14,opt,name=reference_image,json=referenceImage,proto3" json:"reference_image,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -703,6 +706,13 @@ func (x *MediaGenerationRequest) GetSeed() int64 {
 func (x *MediaGenerationRequest) GetLoras() []*LoraConfig {
 	if x != nil {
 		return x.Loras
+	}
+	return nil
+}
+
+func (x *MediaGenerationRequest) GetReferenceImage() []byte {
+	if x != nil {
+		return x.ReferenceImage
 	}
 	return nil
 }
@@ -1441,7 +1451,7 @@ const file_inference_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\"\x81\x01\n" +
 	"\x15GetModelStateResponse\x12D\n" +
 	"\x06states\x18\x01 \x03(\v2,.maestro.inference.v1.ModelOperationResponseR\x06states\x12\"\n" +
-	"\rbytes_on_disk\x18\x02 \x01(\x03R\vbytesOnDisk\"\x81\x03\n" +
+	"\rbytes_on_disk\x18\x02 \x01(\x03R\vbytesOnDisk\"\xaa\x03\n" +
 	"\x16MediaGenerationRequest\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x12\n" +
 	"\x04mode\x18\x02 \x01(\tR\x04mode\x12\x1d\n" +
@@ -1458,7 +1468,8 @@ const file_inference_proto_rawDesc = "" +
 	" \x01(\x05R\x05steps\x12\x1b\n" +
 	"\tcfg_scale\x18\v \x01(\x02R\bcfgScale\x12\x12\n" +
 	"\x04seed\x18\f \x01(\x03R\x04seed\x126\n" +
-	"\x05loras\x18\r \x03(\v2 .maestro.inference.v1.LoraConfigR\x05loras\"L\n" +
+	"\x05loras\x18\r \x03(\v2 .maestro.inference.v1.LoraConfigR\x05loras\x12'\n" +
+	"\x0freference_image\x18\x0e \x01(\fR\x0ereferenceImage\"L\n" +
 	"\n" +
 	"LoraConfig\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
