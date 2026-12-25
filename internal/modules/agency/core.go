@@ -921,8 +921,34 @@ func (s *Core) GetStatusUnified(taskID string) (*StatusResponse, error) {
 		if d, exists := rawMap["dispatch"].(string); exists {
 			resp.Dispatch = d
 		}
+		// Pasos del denoising ("Paso N de X pasos" en la pantalla de carga):
+		// el worker los reporta y viajan dentro de raw.
+		resp.CurrentStep = intFromRaw(rawMap["current_step"])
+		resp.TotalSteps = intFromRaw(rawMap["total_steps"])
 	}
 	return resp, nil
+}
+
+// intFromRaw lee un entero de un valor de raw (map JSON del generador).
+// Devuelve 0 si el valor no está o no es numérico (sin dato, no un invento).
+func intFromRaw(v interface{}) int {
+	switch n := v.(type) {
+	case int:
+		return n
+	case int32:
+		return int(n)
+	case int64:
+		return int(n)
+	case float32:
+		return int(n)
+	case float64:
+		return int(n)
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return int(i)
+		}
+	}
+	return 0
 }
 
 // CancelTask cancels a running task.

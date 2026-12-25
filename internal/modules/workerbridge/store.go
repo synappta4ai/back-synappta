@@ -134,6 +134,10 @@ type Job struct {
 	Status          string          `json:"status"`
 	Progress        float64         `json:"progress"`
 	StreamStatus    string          `json:"stream_status"`
+	// Pasos del denoising reportados por el worker (0 = sin dato): el front
+	// los muestra como "Paso N de X pasos".
+	CurrentStep     int             `json:"current_step"`
+	TotalSteps      int             `json:"total_steps"`
 	ErrorMessage    string          `json:"error_message"`
 	ArtifactName    string          `json:"artifact_name"`
 	ArtifactURL     string          `json:"artifact_url"`
@@ -774,15 +778,23 @@ func (s *Store) Claim(ctx context.Context, workerID string, tenantID int64) (*Jo
 }
 
 // ReportProgress actualiza progreso/estado reportado por el worker.
+//
+// currentStep/totalSteps son opcionales (0 = el worker no los informó): un
+// reporte sin pasos no pisa el último conteo conocido del job.
 func (s *Store) ReportProgress(ctx context.Context, workerID, taskID string,
 	status string, progress float64, streamStatus, errMsg string,
+	currentStep, totalSteps int,
 ) error {
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE worker_jobs
 		SET status = $3, progress = $4, stream_status = $5,
-		    error_message = $6, updated_at = NOW()
+		    error_message = $6,
+		    current_step = CASE WHEN $7 > 0 THEN $7 ELSE current_step END,
+		    total_steps  = CASE WHEN $8 > 0 THEN $8 ELSE total_steps END,
+		    updated_at = NOW()
 		WHERE task_id = $1 AND worker_id = $2`,
-		taskID, workerID, status, progress, streamStatus, errMsg)
+		taskID, workerID, status, progress, streamStatus, errMsg,
+		currentStep, totalSteps)
 	if err != nil {
 		return err
 	}
@@ -1045,7 +1057,7 @@ const workerSelect = `
 const jobColumns = `
 	id, tenant_id, task_id, COALESCE(worker_id::text, ''), payload::text, status,
 	progress, stream_status, error_message, artifact_name, artifact_url,
-	cancel_requested, created_at, updated_at`
+	cancel_requested, created_at, updated_at, current_step, total_steps`
 
 type rowScanner interface{ Scan(...interface{}) error }
 
@@ -1099,7 +1111,7 @@ func scanJob(row rowScanner) (*Job, error) {
 	err := row.Scan(&j.ID, &j.TenantID, &j.TaskID, &j.WorkerID, &payloadJSON,
 		&j.Status, &j.Progress, &j.StreamStatus, &j.ErrorMessage,
 		&j.ArtifactName, &j.ArtifactURL, &j.CancelRequested,
-		&j.CreatedAt, &j.UpdatedAt)
+		&j.CreatedAt, &j.UpdatedAt, &j.CurrentStep, &j.TotalSteps)
 	if err != nil {
 		return nil, err
 	}

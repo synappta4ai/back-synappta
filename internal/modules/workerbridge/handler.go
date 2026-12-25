@@ -56,7 +56,8 @@ type BridgeStore interface {
 		gpu, version string, vramTotal, vramFree, jobsActive int, diskFree int64, models json.RawMessage) ([]string, error)
 	Claim(ctx context.Context, workerID string, tenantID int64) (*Job, error)
 	ReportProgress(ctx context.Context, workerID, taskID, status string,
-		progress float64, streamStatus, errMsg string) error
+		progress float64, streamStatus, errMsg string,
+		currentStep, totalSteps int) error
 	AttachArtifact(ctx context.Context, workerID, taskID, artifactName, artifactURL string) error
 }
 
@@ -676,6 +677,9 @@ type reportRequest struct {
 	Progress     float64 `json:"progress"`
 	StreamStatus string  `json:"stream_status"`
 	ErrorMessage string  `json:"error_message"`
+	// Pasos del denoising (0 = el worker no los informa).
+	CurrentStep int `json:"current_step"`
+	TotalSteps  int `json:"total_steps"`
 }
 
 // WorkerReport handles POST /api/v1/internal/workers/report — progreso y
@@ -693,7 +697,8 @@ func (m *Module) WorkerReport(c *gin.Context) {
 		return
 	}
 	if err := m.store.ReportProgress(c.Request.Context(), w.ID, req.TaskID,
-		req.Status, req.Progress, req.StreamStatus, req.ErrorMessage); err != nil {
+		req.Status, req.Progress, req.StreamStatus, req.ErrorMessage,
+		req.CurrentStep, req.TotalSteps); err != nil {
 		if errors.Is(err, ErrJobNotFound) {
 			utils.NotFound(c, "job not found for this worker")
 			return

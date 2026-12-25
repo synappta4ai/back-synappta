@@ -418,10 +418,12 @@ func (f *fakeStore) Claim(_ context.Context, workerID string, tenantID int64) (*
 
 func (f *fakeStore) ReportProgress(_ context.Context, workerID, taskID, status string,
 	progress float64, streamStatus, errMsg string,
+	currentStep, totalSteps int,
 ) error {
 	for _, j := range f.jobs {
 		if j.TaskID == taskID && j.WorkerID == workerID {
 			j.Status, j.Progress, j.StreamStatus, j.ErrorMessage = status, progress, streamStatus, errMsg
+			j.CurrentStep, j.TotalSteps = currentStep, totalSteps
 			return nil
 		}
 	}

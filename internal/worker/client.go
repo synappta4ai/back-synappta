@@ -186,6 +186,9 @@ type StreamEvent struct {
 	Status     string // LOADING_MODEL | GENERATING | POSTPROCESSING | COMPLETED | FAILED | CANCELLED
 	OutputPath string // worker-side artifact path (set on COMPLETED)
 	ErrMsg     string
+	// Paso actual y total del denoising (0 = el worker no los informa).
+	CurrentStep int
+	TotalSteps  int
 }
 
 // Terminal reports whether the event ends the generation stream.
@@ -218,10 +221,12 @@ func (c *Client) StreamGeneration(ctx context.Context, addr string,
 				return fmt.Errorf("stream: %w", err)
 			}
 			ev := StreamEvent{
-				Percent:    float64(resp.Percentage),
-				Status:     resp.Status,
-				OutputPath: resp.OutputFilePath,
-				ErrMsg:     resp.ErrorMessage,
+				Percent:     float64(resp.Percentage),
+				Status:      resp.Status,
+				OutputPath:  resp.OutputFilePath,
+				ErrMsg:      resp.ErrorMessage,
+				CurrentStep: int(resp.CurrentStep),
+				TotalSteps:  int(resp.TotalSteps),
 			}
 			onEvent(ev)
 			if ev.Terminal() {
