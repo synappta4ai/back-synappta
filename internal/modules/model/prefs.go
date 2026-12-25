@@ -399,6 +399,12 @@ func ApplyPrefs(models []Model, master map[string]MasterPref, tenant map[string]
 			m.Recommended = true
 			m.RecommendTags = append([]string(nil), mp.RecommendTags...)
 		}
+		if hasMaster && len(mp.Metadata) > 0 {
+			m.Metadata = make(map[string]string, len(mp.Metadata))
+			for k, v := range mp.Metadata {
+				m.Metadata[k] = v
+			}
+		}
 		if hasMaster && mp.FavoriteRank > 0 {
 			masterRanks[key] = mp.FavoriteRank
 		}

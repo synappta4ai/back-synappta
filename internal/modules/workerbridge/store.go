@@ -872,9 +872,10 @@ type WorkerModel struct {
 	Repo      string `json:"repo"`
 	Steps     int    `json:"steps"`
 	VRAMGb    int    `json:"vram_gb"`
-	Family    string `json:"family"`
-	Available bool   `json:"available"`
-	Notes     string `json:"notes"`
+	Family    string   `json:"family"`
+	Tasks     []string `json:"tasks,omitempty"`
+	Available bool     `json:"available"`
+	Notes     string   `json:"notes"`
 	// Downloaded: los pesos completos están en el disco de ese worker. Ojo:
 	// no es lo mismo que Available (un volumen desmontado o un motor caído
 	// dejan el modelo no disponible con los pesos intactos).

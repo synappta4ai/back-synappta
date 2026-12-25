@@ -99,6 +99,9 @@ type Model struct {
 	RecommendTags []string `json:"recommend_tags,omitempty"`
 	// Favorite marks a master or tenant favorite: it sorts first in listings.
 	Favorite bool `json:"favorite,omitempty"`
+	// Metadata holds the master's free key-value notes for this model (costs,
+	// warnings, …). Empty when the catalog row has none.
+	Metadata map[string]string `json:"metadata,omitempty"`
 	// Defaults the UI can offer (ratios, resolutions, durations).
 	Defaults Defaults `json:"defaults"`
 	// WorkerID identifies the paired GPU that reported this entry when the
@@ -131,6 +134,9 @@ type DownloadedModel struct {
 	VRAMGb int32 `json:"vram_gb"`
 	// Family groups related models (sd, sdxl, wan, ...).
 	Family string `json:"family,omitempty"`
+	// Tasks the model can do (text-to-image, image-to-video, ...). Empty on
+	// workers older than the field; the panel then derives a fallback label.
+	Tasks []string `json:"tasks,omitempty"`
 	// Available: false when the worker lists the model but cannot run it
 	// (missing provider configuration, weights not downloaded, or an
 	// unmounted external volume).

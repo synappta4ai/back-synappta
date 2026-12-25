@@ -71,6 +71,7 @@ type Module struct {
 	outputsDir  string // carpeta donde se guarda el payload del worker para auto-update
 	masterPrefs MasterPrefsAccess
 	tenantPrefs TenantPrefsSource
+	discards    WorkerDiscardsAccess
 }
 
 func NewModule(resolve CredentialResolver, outputsDir string) *Module {
@@ -84,6 +85,10 @@ func (m *Module) SetMasterPrefsStore(s MasterPrefsAccess) { m.masterPrefs = s }
 // SetTenantPrefsSource wires the per-request tenant curation source.
 // Nil disables tenant overrides.
 func (m *Module) SetTenantPrefsSource(src TenantPrefsSource) { m.tenantPrefs = src }
+
+// SetWorkerDiscardsStore wires the discarded worker model source (system
+// schema). Nil (tests, unwired deploys) disables discard filtering.
+func (m *Module) SetWorkerDiscardsStore(s WorkerDiscardsAccess) { m.discards = s }
 
 func (m *Module) Name() string { return "models" }
 
@@ -118,6 +123,11 @@ func (m *Module) Register(rg *gin.RouterGroup, authMw, tenantMw, adminMw gin.Han
 			admin.POST("/models/:key/cancel", m.WorkerCancelDownload)
 			admin.DELETE("/models", m.WorkerDeleteAllModels)
 			admin.DELETE("/models/:key", m.WorkerDeleteModel)
+
+			// ─── Modelos descartados (no se listan en GPU ni en selectores) ───
+			admin.GET("/discarded", m.WorkerDiscardedModels)
+			admin.PUT("/discarded/:key", m.DiscardWorkerModel)
+			admin.DELETE("/discarded/:key", m.RestoreWorkerModel)
 
 			// ─── Artefactos del worker (videos / imágenes generados) ───
 			admin.GET("/artifacts", m.WorkerListArtifacts)
@@ -437,6 +447,9 @@ type WorkerModelView struct {
 const WorkerSourceHeader = "X-Worker-Source"
 
 func (m *Module) WorkerModels(c *gin.Context) {
+	discards := m.workerDiscards()
+	// ?discarded=1 devuelve sólo los descartados (botón «Descartados»).
+	onlyDiscarded := c.Query("discarded") == "1"
 	models, err := ListLive(c.Request.Context(), workerAddr())
 	if err != nil {
 		if t := tenancy.FromContext(c.Request.Context()); t != nil {
@@ -444,7 +457,7 @@ func (m *Module) WorkerModels(c *gin.Context) {
 				log.Printf("[model] worker/models from bridge snapshots (tenant %d, central down: %v)",
 					t.ID, err)
 				c.Header(WorkerSourceHeader, "bridge")
-				utils.Success(c, bridge)
+				utils.Success(c, filterDiscarded(bridge, discards, onlyDiscarded))
 				return
 			}
 		}
@@ -454,10 +467,7 @@ func (m *Module) WorkerModels(c *gin.Context) {
 		return
 	}
 	c.Header(WorkerSourceHeader, "central")
-	if models == nil {
-		models = []Model{}
-	}
-	utils.Success(c, models)
+	utils.Success(c, filterDiscarded(models, discards, onlyDiscarded))
 }
 
 // WorkerDownloadModel handles POST /api/v1/worker/models/:key/download.
@@ -567,6 +577,9 @@ func (m *Module) listByType(c *gin.Context, typeFilter, modality string) ([]Mode
 // levels. Unwired stores (or empty tables) pass the listing through, so
 // existing tests and pre-migration deploys behave exactly as before.
 func (m *Module) withPrefs(c *gin.Context, models []Model) []Model {
+	// Los descartados en el panel de GPU no se listan en ningún selector,
+	// aunque el maestro o el tenant no tengan curaduría cargada.
+	models = dropDiscarded(models, m.workerDiscards())
 	if m.masterPrefs == nil && m.tenantPrefs == nil {
 		return models
 	}

@@ -100,6 +100,7 @@ func (m *Module) TenantPrefs(c *gin.Context) {
 		return
 	}
 	models = append(models, m.liveUsable(c)...)
+	models = dropDiscarded(models, m.workerDiscards())
 	master := map[string]MasterPref{}
 	if m.masterPrefs != nil {
 		master = prefsOrEmpty("master", m.masterPrefs.All)
