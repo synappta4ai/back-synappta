@@ -86,6 +86,7 @@ type refineResponse struct {
 	Text     string         `json:"text"`
 	Format   string         `json:"format"`
 	Prompts  []refinePrompt `json:"prompts"`
+	Picks    []refinePick   `json:"picks,omitempty"`
 	Model    string         `json:"model"`
 	Usage    *usage         `json:"usage,omitempty"`
 	Warnings []string       `json:"warnings,omitempty"`
@@ -114,7 +115,7 @@ TIMECODE: MM:SS–MM:SS
 PROMPT 1 de 1 | SHORT TITLE IN UPPERCASE
 <final image prompt in English>
 
-7. Return only the fenced prompts, with no explanations, questions, notes or markdown prose outside them.
+7. Return only the fenced prompts plus the single DOP DECISION BLOCK required by the DoP doctrine, with no explanations, questions, notes or other markdown prose outside them.
 
 8. Apply the PROHANCER PREMIUM POLISH standard included below to every prompt: keep the idea, then add the cinematography, light, composition, acting, micro-expression and texture details that make the result production-ready. Premium detail must be physical and visible, never generic filler.
 
@@ -139,12 +140,16 @@ func prohancerPremium() string {
 	return strings.TrimSpace(strings.ReplaceAll(strings.TrimPrefix(prohancerPremiumRaw, "\ufeff"), "\r\n", "\n"))
 }
 
-// refineSystemPrompt assembles the skill, the refine contract and the premium
-// polish standard used by every refine request.
+// refineSystemPrompt assembles the skill, the refine contract, the premium
+// polish standard and the DoP decision engine (with the look and camera
+// catalogues) used by every refine request.
 func refineSystemPrompt(base string) string {
 	parts := []string{strings.TrimSpace(base), prohancerDirective}
 	if premium := prohancerPremium(); premium != "" {
 		parts = append(parts, premium)
+	}
+	if dop := dopDoctrine(); dop != "" {
+		parts = append(parts, dop)
 	}
 	return strings.Join(parts, "\n\n")
 }
@@ -243,15 +248,27 @@ func (m *Module) Refine(c *gin.Context) {
 		utils.Error(c, http.StatusBadGateway, err.Error())
 		return
 	}
+	text, picks, pickWarnings := extractDopPicks(text)
 	text = normalizePromptFences(text)
 	prompts := parseRefinedPrompts(text, format)
 	warnings := refineWarnings(format, shots, prompts)
-	log.Printf("[writingcopilot] refine listo en %s: %d chars, %d prompts, tokens_in=%d tokens_out=%d",
-		time.Since(started).Round(time.Millisecond), len(text), len(prompts), u.PromptTokens, u.CompletionTokens)
+	warnings = append(warnings, pickWarnings...)
+	if len(prompts) > 0 && len(picks) == 0 {
+		if inferred := inferDopPicks(prompts, format); len(inferred) > 0 {
+			picks = inferred
+			warnings = append(warnings, "el cerebro no reporto el bloque dop; se dedujeron look y camara desde el texto")
+		}
+	}
+	if len(prompts) > 0 && len(picks) == 0 {
+		warnings = append(warnings, "el cerebro no reporto look ni movimiento de camara para estos cortes")
+	}
+	log.Printf("[writingcopilot] refine listo en %s: %d chars, %d prompts, %d picks, tokens_in=%d tokens_out=%d",
+		time.Since(started).Round(time.Millisecond), len(text), len(prompts), len(picks), u.PromptTokens, u.CompletionTokens)
 	utils.Success(c, refineResponse{
 		Text:     text,
 		Format:   format,
 		Prompts:  prompts,
+		Picks:    picks,
 		Model:    model,
 		Usage:    &u,
 		Warnings: warnings,
@@ -315,6 +332,9 @@ func buildRefineMessage(req refineRequest, format string, shots int) string {
 	if camera := strings.TrimSpace(req.CameraMovements); camera != "" {
 		sections = append(sections, "CAMERA DIRECTION (apply in this order):\n"+camera)
 	}
+	if strings.TrimSpace(req.LookID) == "" && strings.TrimSpace(req.Look) == "" && strings.TrimSpace(req.CameraMovements) == "" && len(req.PromptOverrides) == 0 {
+		sections = append(sections, "NO LOOK OR CAMERA WAS PROVIDED: the DoP decision engine chooses the look, the intensity and the camera movement for every cut from the LOOK INDEX and CAMERA INDEX, writes their consequences into each prompt, and reports the decision in the DOP DECISION BLOCK.")
+	}
 	if manifest := refineManifest(req.Assets); manifest != "" {
 		sections = append(sections, "ASSETS (tagged references, use these exact tags):\n"+manifest)
 	} else {
@@ -331,8 +351,13 @@ func buildRefineMessage(req refineRequest, format string, shots int) string {
 		sections = append(sections, "USER REFINEMENT REQUEST (specific adjustment on top of the mandatory baseline; apply it without removing premium layers):\n"+instruction)
 	}
 	sections = append(sections, "EXISTING PROMPT TO REFINE:\n"+req.Prompt)
+	sections = append(sections, dopReminder)
 	return strings.Join(sections, "\n\n")
 }
+
+// dopReminder closes the user turn so the model never forgets the decision
+// block: the last thing it reads is the exact contract it must emit.
+const dopReminder = "REMINDER — DOP DECISION BLOCK (MANDATORY): after the last fenced prompt, output exactly one fenced block tagged dop with one line per cut, nothing else inside it:\n\n```dop\nDOP 1: look=<look_id> intensity=<subtle|medium|strong> camera=<camera_id>\n```\n\nUse ids verbatim from the LOOK INDEX and CAMERA INDEX of the DoP doctrine; list every cut in order; never put these lines inside a prompt block and never add prose around the block."
 
 // refineLookBlock resolves the look the same way the agent does, choosing the
 // image or video mode depending on the target format.

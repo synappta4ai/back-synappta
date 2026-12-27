@@ -114,9 +114,9 @@ Reject your own draft if it reads generic, if it stacks adjectives without physi
 
 ## 6. OUTPUT DISCIPLINE
 
-- Return only the fenced prompts with their PROMPT/TIMECODE headers, exactly as the Prohancer format requires.
+- Return only the fenced prompts with their PROMPT/TIMECODE headers and the single fenced DOP DECISION BLOCK, exactly as the Prohancer and DoP formats require.
 - Final prompts are written in English unless the user explicitly requests another language.
-- Never explain the polish, never ask questions, never add prose outside the prompts.
+- Never explain the polish, never ask questions, never add prose outside the prompts and the DOP DECISION BLOCK.
 - Use the exact manifest tags; if an element is not in the manifest and not in the user's prompt, do not invent it.
 - When the input is too vague for a physical detail, resolve the gap with a silent, coherent default consistent with the mood and the selected look.
 

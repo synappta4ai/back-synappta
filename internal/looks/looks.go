@@ -273,6 +273,30 @@ func (c *Catalog) Lookup(value string) (Look, bool) {
 	return Look{}, false
 }
 
+// Index renders a compact catalogue of look ids for a brain to choose from:
+// core schemes (set 2) and practical/special sources (set 1), one line each.
+func (c *Catalog) Index() string {
+	core := make([]string, 0, len(c.Order))
+	practical := make([]string, 0, len(c.Order))
+	for _, id := range c.Order {
+		look := c.Looks[id]
+		label := look.ID + " (" + look.Name + ")"
+		if look.Set == 2 {
+			core = append(core, label)
+			continue
+		}
+		practical = append(practical, label)
+	}
+	lines := make([]string, 0, 2)
+	if len(core) > 0 {
+		lines = append(lines, "CORE LIGHTING SCHEMES: "+strings.Join(core, " · "))
+	}
+	if len(practical) > 0 {
+		lines = append(lines, "PRACTICAL / SPECIAL SOURCES: "+strings.Join(practical, " · "))
+	}
+	return strings.Join(lines, "\n")
+}
+
 // Names returns the look names in document order.
 func (c *Catalog) Names() []string {
 	names := make([]string, 0, len(c.Order))
