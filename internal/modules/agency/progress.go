@@ -142,8 +142,17 @@ func (s *Core) trackVideoMetadata(taskID string, createdAt time.Time, resourceTy
 	case config.STATUS_FAILED, config.STATUS_CANCELLED:
 		// terminal failure: keep whatever progress was reached
 	default:
-		if e := elapsedVideoPercent(time.Since(createdAt), expectedVideoDuration(modelName)); e > md.Progress {
-			md.Progress = e
+		// 100 es solo para estados terminales: un job largo (p. ej. video
+		// local de varios minutos) no debe verse "100% Generando" mientras
+		// sigue trabajando.
+		if md.Progress > 99 {
+			md.Progress = 99
+		}
+		// La estimación por tiempo sólo rellena cuando el proveedor no
+		// informa progreso: si el worker dice 11%, no lo pisamos con 90%
+		// calculado por reloj (el job puede tardar más de lo previsto).
+		if md.Progress == 0 {
+			md.Progress = elapsedVideoPercent(time.Since(createdAt), expectedVideoDuration(modelName))
 		}
 	}
 

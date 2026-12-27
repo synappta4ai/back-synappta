@@ -901,6 +901,12 @@ func (s *Core) GetStatusUnified(taskID string) (*StatusResponse, error) {
 		if resp.ProgressPercent == 0 {
 			resp.ProgressPercent = 0
 		}
+	default:
+		// Mientras corre nunca es 100: un job largo se quedaba en
+		// "100% Generando" y parecía colgado.
+		if resp.ProgressPercent > 99 {
+			resp.ProgressPercent = 99
+		}
 	}
 	if rawMap, ok := sr.Raw.(map[string]interface{}); ok {
 		for _, key := range []string{"progress", "percentage", "task_progress"} {
@@ -915,8 +921,34 @@ func (s *Core) GetStatusUnified(taskID string) (*StatusResponse, error) {
 		if d, exists := rawMap["dispatch"].(string); exists {
 			resp.Dispatch = d
 		}
+		// Pasos del denoising ("Paso N de X pasos" en la pantalla de carga):
+		// el worker los reporta y viajan dentro de raw.
+		resp.CurrentStep = intFromRaw(rawMap["current_step"])
+		resp.TotalSteps = intFromRaw(rawMap["total_steps"])
 	}
 	return resp, nil
+}
+
+// intFromRaw lee un entero de un valor de raw (map JSON del generador).
+// Devuelve 0 si el valor no está o no es numérico (sin dato, no un invento).
+func intFromRaw(v interface{}) int {
+	switch n := v.(type) {
+	case int:
+		return n
+	case int32:
+		return int(n)
+	case int64:
+		return int(n)
+	case float32:
+		return int(n)
+	case float64:
+		return int(n)
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return int(i)
+		}
+	}
+	return 0
 }
 
 // CancelTask cancels a running task.

@@ -107,6 +107,10 @@ type StatusResponse struct {
 	// Estimated progress percent (0-100) computed server-side while the task
 	// runs; 100 once it reaches a terminal state. Never decreases.
 	ProgressPercent int `json:"progress_percent"`
+	// Paso actual y total del denoising mientras el worker lo informa (0 = sin
+	// dato). El front muestra "Paso N de X pasos" con ellos.
+	CurrentStep int `json:"current_step"`
+	TotalSteps  int `json:"total_steps"`
 }
 
 // StatusResult is the internal status shape.
