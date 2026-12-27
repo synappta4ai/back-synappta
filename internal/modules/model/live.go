@@ -150,6 +150,7 @@ func BridgeModelsForTenant(ctx context.Context, tenantID int64) ([]Model, error)
 				Steps:           int32(m.Steps),
 				VRAMGb:          int32(m.VRAMGb),
 				Family:          m.Family,
+				Tasks:           m.Tasks,
 				Available:       m.Available,
 				Downloaded:      m.Downloaded,
 				Downloading:     m.Downloading,
@@ -201,6 +202,11 @@ type WorkerStatus struct {
 	DeviceName    string `json:"device_name,omitempty"`
 	CudaAvailable bool   `json:"cuda_available"`
 	ModelCount    int    `json:"model_count"` // models the worker lists
+	// VRAM de la GPU del worker (0 si no reportó telemetría). La usa el front
+	// para colorear qué tan bien entra cada modelo en esta máquina cuando no
+	// hay GPUs emparejadas por el bridge.
+	VramTotalMB int64 `json:"vram_total_mb,omitempty"`
+	VramFreeMB  int64 `json:"vram_free_mb,omitempty"`
 }
 
 // ListLive returns the worker's full catalog mapped into catalog entries with
@@ -287,6 +293,8 @@ func WorkerStatusNow(ctx context.Context, addr string) (*WorkerStatus, error) {
 		DeviceName:    resp.DeviceName,
 		CudaAvailable: cuda,
 		ModelCount:    count,
+		VramTotalMB:   resp.TotalVramMb,
+		VramFreeMB:    resp.FreeVramMb,
 	}, nil
 }
 
@@ -312,6 +320,7 @@ func mapLiveModels(in []*inferencev1.ModelInfo) []Model {
 				Steps:           m.Steps,
 				VRAMGb:          m.VramGb,
 				Family:          m.Family,
+				Tasks:           m.Tasks,
 				Available:       m.Available,
 				Downloaded:      m.Downloaded,
 				Downloading:     m.Downloading,
@@ -362,6 +371,11 @@ func workerModeToModality(mode string) Modality {
 		return ModalityImage
 	case "audio":
 		return ModalityAudio
+	case "upscale":
+		// El upscaler agranda una imagen: se sirve por el flujo de imagen, con
+		// la imagen de referencia del job. El modo real queda en
+		// Downloaded.Mode ("upscale") para que el panel lo muestre como tal.
+		return ModalityImage
 	default:
 		return ""
 	}

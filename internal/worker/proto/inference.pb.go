@@ -76,6 +76,7 @@ type ModelInfo struct {
 	SizeBytes       int64                  `protobuf:"varint,15,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`                    // pesos completos en disco (0 si no hay ninguno)
 	DownloadError   string                 `protobuf:"bytes,16,opt,name=download_error,json=downloadError,proto3" json:"download_error,omitempty"`         // último error de descarga/borrado
 	DownloadPath    string                 `protobuf:"bytes,17,opt,name=download_path,json=downloadPath,proto3" json:"download_path,omitempty"`            // ruta absoluta de los pesos en disco
+	Tasks           []string               `protobuf:"bytes,18,rep,name=tasks,proto3" json:"tasks,omitempty"`                                              // tareas del catálogo (text-to-image, image-to-video, ...)
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -227,6 +228,13 @@ func (x *ModelInfo) GetDownloadPath() string {
 		return x.DownloadPath
 	}
 	return ""
+}
+
+func (x *ModelInfo) GetTasks() []string {
+	if x != nil {
+		return x.Tasks
+	}
+	return nil
 }
 
 type ListModelsResponse struct {
@@ -582,6 +590,9 @@ type MediaGenerationRequest struct {
 	CfgScale       float32                `protobuf:"fixed32,11,opt,name=cfg_scale,json=cfgScale,proto3" json:"cfg_scale,omitempty"`
 	Seed           int64                  `protobuf:"varint,12,opt,name=seed,proto3" json:"seed,omitempty"`
 	Loras          []*LoraConfig          `protobuf:"bytes,13,rep,name=loras,proto3" json:"loras,omitempty"`
+	// Imagen de entrada del job (PNG/JPEG): el upscaler la agranda. Vacía en
+	// los modelos de texto a imagen o de texto a video.
+	ReferenceImage []byte `protobuf:"bytes,14,opt,name=reference_image,json=referenceImage,proto3" json:"reference_image,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -703,6 +714,13 @@ func (x *MediaGenerationRequest) GetSeed() int64 {
 func (x *MediaGenerationRequest) GetLoras() []*LoraConfig {
 	if x != nil {
 		return x.Loras
+	}
+	return nil
+}
+
+func (x *MediaGenerationRequest) GetReferenceImage() []byte {
+	if x != nil {
+		return x.ReferenceImage
 	}
 	return nil
 }
@@ -1396,7 +1414,7 @@ var File_inference_proto protoreflect.FileDescriptor
 const file_inference_proto_rawDesc = "" +
 	"\n" +
 	"\x0finference.proto\x12\x14maestro.inference.v1\"\x13\n" +
-	"\x11ListModelsRequest\"\xe2\x03\n" +
+	"\x11ListModelsRequest\"\xf8\x03\n" +
 	"\tModelInfo\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x12\n" +
@@ -1418,7 +1436,8 @@ const file_inference_proto_rawDesc = "" +
 	"\n" +
 	"size_bytes\x18\x0f \x01(\x03R\tsizeBytes\x12%\n" +
 	"\x0edownload_error\x18\x10 \x01(\tR\rdownloadError\x12#\n" +
-	"\rdownload_path\x18\x11 \x01(\tR\fdownloadPath\"\x95\x01\n" +
+	"\rdownload_path\x18\x11 \x01(\tR\fdownloadPath\x12\x14\n" +
+	"\x05tasks\x18\x12 \x03(\tR\x05tasks\"\x95\x01\n" +
 	"\x12ListModelsResponse\x127\n" +
 	"\x06models\x18\x01 \x03(\v2\x1f.maestro.inference.v1.ModelInfoR\x06models\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
@@ -1441,7 +1460,7 @@ const file_inference_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\"\x81\x01\n" +
 	"\x15GetModelStateResponse\x12D\n" +
 	"\x06states\x18\x01 \x03(\v2,.maestro.inference.v1.ModelOperationResponseR\x06states\x12\"\n" +
-	"\rbytes_on_disk\x18\x02 \x01(\x03R\vbytesOnDisk\"\x81\x03\n" +
+	"\rbytes_on_disk\x18\x02 \x01(\x03R\vbytesOnDisk\"\xaa\x03\n" +
 	"\x16MediaGenerationRequest\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x12\n" +
 	"\x04mode\x18\x02 \x01(\tR\x04mode\x12\x1d\n" +
@@ -1458,7 +1477,8 @@ const file_inference_proto_rawDesc = "" +
 	" \x01(\x05R\x05steps\x12\x1b\n" +
 	"\tcfg_scale\x18\v \x01(\x02R\bcfgScale\x12\x12\n" +
 	"\x04seed\x18\f \x01(\x03R\x04seed\x126\n" +
-	"\x05loras\x18\r \x03(\v2 .maestro.inference.v1.LoraConfigR\x05loras\"L\n" +
+	"\x05loras\x18\r \x03(\v2 .maestro.inference.v1.LoraConfigR\x05loras\x12'\n" +
+	"\x0freference_image\x18\x0e \x01(\fR\x0ereferenceImage\"L\n" +
 	"\n" +
 	"LoraConfig\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +

@@ -189,16 +189,21 @@ func TestStoreReportProgressIsOwnerScoped(t *testing.T) {
 		t.Fatalf("claim: %v", err)
 	}
 
-	if err := st.ReportProgress(context.Background(), other, "task-p", "running", 99, "GENERATING", ""); err != ErrJobNotFound {
+	if err := st.ReportProgress(context.Background(), other, "task-p", "running", 99, "GENERATING", "", 0, 0); err != ErrJobNotFound {
 		t.Fatalf("progress from a foreign worker: err=%v, want ErrJobNotFound", err)
 	}
-	if err := st.ReportProgress(context.Background(), owner, "task-p", "running", 42.5, "GENERATING", ""); err != nil {
+	if err := st.ReportProgress(context.Background(), owner, "task-p", "running", 42.5, "GENERATING", "", 3, 10); err != nil {
 		t.Fatalf("owner report: %v", err)
 	}
 
 	job := jobStatus(t, st, tenant, "task-p")
 	if job.Progress != 42.5 || job.StreamStatus != "GENERATING" || job.Status != "running" {
 		t.Fatalf("progress not stored: %+v", job)
+	}
+	// Los pasos del denoising viajan con el reporte: la pantalla de carga
+	// muestra "Paso N de X pasos".
+	if job.CurrentStep != 3 || job.TotalSteps != 10 {
+		t.Fatalf("steps not stored: %+v", job)
 	}
 }
 

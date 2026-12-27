@@ -245,6 +245,7 @@ func main() {
 		return hdl, true
 	}, cfg.OutputsDir)
 	modelModule.SetMasterPrefsStore(masterPrefs)
+	modelModule.SetWorkerDiscardsStore(model.NewWorkerDiscardsStore(sysDB))
 	modelModule.SetTenantPrefsSource(func(c *gin.Context) (model.TenantPrefsAccess, bool) {
 		pool, ok := manager.TenantPoolFor(c)
 		if !ok {
