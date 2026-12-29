@@ -27,6 +27,10 @@ const (
 	// ProviderOpenRouter is the LLM provider used by the agency agent flow
 	// (DCS Agent chat): its key travels per-request, never via .env.
 	ProviderOpenRouter = "openrouter"
+	// ProviderMuapi is MuAPI, the aggregated video API (Veo, Kling, Wan, …).
+	// The tenant brings its own key and the models are catalogued in code as
+	// "muapi/<model-id>".
+	ProviderMuapi = string(model.ProviderMuapi)
 	// ProviderOllama and ProviderLMStudio are the tenant's own OpenAI-
 	// compatible servers. They need no secret: the credential stores the base
 	// URL and their models are discovered live from that server.
@@ -47,7 +51,7 @@ const (
 
 var validProviders = map[string]bool{
 	ProviderBytePlus: true, ProviderGemini: true, ProviderAnthropic: true,
-	ProviderHiggsfield: true, ProviderOpenRouter: true,
+	ProviderHiggsfield: true, ProviderOpenRouter: true, ProviderMuapi: true,
 	ProviderOllama: true, ProviderLMStudio: true,
 	ProviderRunPod: true, ProviderTogether: true, ProviderDeepInfra: true,
 	ProviderGMI: true, ProviderBaseten: true, ProviderVultr: true,

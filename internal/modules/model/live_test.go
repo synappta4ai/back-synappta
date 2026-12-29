@@ -123,6 +123,7 @@ func allUsableResolver() CredentialResolver {
 		string(ProviderGemini):     true,
 		string(ProviderAnthropic):  true,
 		string(ProviderHiggsfield): true,
+		string(ProviderMuapi):      true,
 	})
 }
 
@@ -603,9 +604,12 @@ func TestListByModalityMerged(t *testing.T) {
 	m.ListByModality(c)
 	env, code := decode(t, w)
 
-	// Static video models (3 seedance + 8 higgsfield) + live Wan = 12.
-	if code != http.StatusOK || len(env.Data) != 12 {
-		t.Fatalf("video merged: want 12, got %d (status %d): %s", len(env.Data), code, w.Body.String())
+	// Every static video model + the one live video model the mock worker
+	// reports (Wan). Counted from the catalog so new providers do not break
+	// this test.
+	want := len(List(ModalityVideo)) + 1
+	if code != http.StatusOK || len(env.Data) != want {
+		t.Fatalf("video merged: want %d, got %d (status %d): %s", want, len(env.Data), code, w.Body.String())
 	}
 }
 

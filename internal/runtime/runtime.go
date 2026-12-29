@@ -513,6 +513,9 @@ func (m *Manager) build(t *tenancy.Tenant) (*Bundle, error) {
 	// curated catalog keeps precedence on overlapping names (there is none:
 	// hosted names are provider-namespaced).
 	core.RegisterGenerator(agencyvideo.NewOpenRouterVideoGenerator())
+	// MuAPI: aggregated video API (Veo, Kling, Wan, Sora…). Matches only
+	// "muapi/<model-id>" names, so it never shadows the curated catalog.
+	core.RegisterGenerator(agencyvideo.NewMuapiGenerator())
 
 	// Downloaded-model generator — registered LAST on purpose: it claims any
 	// model name outside the API catalog, so it must not shadow API
