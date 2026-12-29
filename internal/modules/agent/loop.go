@@ -69,7 +69,7 @@ func runToolLoop(
 ) (string, error) {
 	anthropic := provider == credential.ProviderAnthropic
 	if provider != credential.ProviderOpenRouter && !anthropic {
-		return "", fmt.Errorf("provider %q sin soporte directo: usá openrouter o anthropic", provider)
+		return "", fmt.Errorf("provider %q sin soporte directo: usa openrouter o anthropic", provider)
 	}
 
 	// Historial nativo de arranque (los turnos previos van como texto plano).

@@ -16,7 +16,7 @@ func localRequest(modelName, baseURL string) *agency.GeneratorRequest {
 	return &agency.GeneratorRequest{
 		Model:    modelName,
 		Modality: "text",
-		Content:  []agency.ContentItem{{Type: "text", Text: "Escribí un guion de 30 segundos"}},
+		Content:  []agency.ContentItem{{Type: "text", Text: "Escribe un guion de 30 segundos"}},
 		BaseURL:  baseURL,
 		Endpoint: "/chat/completions",
 	}
