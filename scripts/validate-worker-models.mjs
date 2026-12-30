@@ -175,7 +175,7 @@ async function main() {
     process.exit(0);
   } else {
     console.log("RESULTADO: HAY FALLOS. El back no alcanza al worker o SD-1.5 no está disponible.");
-    console.log("Acción: revisá BM_WORKER_ADDR en el back, que el worker responda en :50051, y redeploy si es necesario.");
+    console.log("Acción: revisa BM_WORKER_ADDR en el back, que el worker responda en :50051, y redeploy si es necesario.");
     process.exit(1);
   }
 }

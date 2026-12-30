@@ -108,7 +108,7 @@ func extractBriefText(filename string, data []byte) (string, error) {
 	case ".txt", ".md":
 		text = string(data)
 	default:
-		return "", fmt.Errorf("formato no soportado %q: usá PDF, DOCX, TXT o MD", ext)
+		return "", fmt.Errorf("formato no soportado %q: usa PDF, DOCX, TXT o MD", ext)
 	}
 	if err != nil {
 		return "", err

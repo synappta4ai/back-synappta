@@ -555,11 +555,11 @@ func TestArtifactUserMessage(t *testing.T) {
 	t.Parallel()
 
 	req := chatRequest{
-		Message: "Mirá mi brief",
+		Message: "Mira mi brief",
 		Payload: json.RawMessage(`{"cantidad_angulos":2}`),
 	}
 	msg := artifactUserMessage(req, artifactSpec{Kind: artifactSalesAngles, Step: 1})
-	for _, want := range []string{"Mirá mi brief", "cantidad_angulos", "SALIDA", "sales_angles"} {
+	for _, want := range []string{"Mira mi brief", "cantidad_angulos", "SALIDA", "sales_angles"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("mensaje sin %q: %q", want, msg)
 		}

@@ -68,6 +68,6 @@ func TestDiagnosticAgainstRealWorker(t *testing.T) {
 		addr, pingMs, len(lm.Models), available, gt.DeviceName, gs.BytesOnDisk)
 
 	if len(lm.Models) == 0 {
-		t.Log("ADVERTENCIA: el worker responde pero no lista modelos. Revisá BM_WORKER_ADDR.")
+		t.Log("ADVERTENCIA: el worker responde pero no lista modelos. Revisa BM_WORKER_ADDR.")
 	}
 }
