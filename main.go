@@ -35,6 +35,7 @@ import (
 	agencyvideo "synapta/internal/modules/agency/video"
 	"synapta/internal/modules/agent"
 	"synapta/internal/modules/assignment"
+	"synapta/internal/modules/budget"
 	"synapta/internal/modules/auth"
 	"synapta/internal/modules/consent"
 	"synapta/internal/modules/credential"
@@ -270,6 +271,7 @@ func main() {
 	pushModule := push.NewModule(manager.PushFor).WithPairing(pairingSvc)
 	registry.Register(pushModule)
 	registry.Register(notify.NewModule(manager.NotifyFor))
+	registry.Register(budget.NewModule(manager.BudgetFor))
 	registry.Register(credential.NewModule(manager.CredentialsFor))
 	registry.Register(agent.NewModule(manager.CredentialsFor, manager.EventsFor, manager.AgencyCoreFor, manager.FlowsFor, cfg.AgentServerURL))
 	registry.Register(workerbridge.NewModule(wbStore))

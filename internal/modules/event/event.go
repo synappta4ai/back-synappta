@@ -55,6 +55,29 @@ type CreateEventRequest struct {
 	Venue       string     `json:"venue"`
 	StartsAt    *time.Time `json:"starts_at"`
 	EndsAt      *time.Time `json:"ends_at"`
+	// Presupuesto: asignar uno existente sin dueño o crear uno nuevo en la misma alta.
+	BudgetID      string        `json:"budget_id"`
+	NewBudget     *BudgetDraft  `json:"new_budget"`
+	ActorUserID   int64         `json:"-"`
+}
+
+// BudgetDraft is the inline budget created from project creation.
+type BudgetDraft struct {
+	AmountUSD        float64    `json:"amount_usd"`
+	Transferable     *bool      `json:"transferable"`
+	OverspendEnabled *bool      `json:"overspend_enabled"`
+	OverspendCapPct  *float64   `json:"overspend_cap_pct"`
+	ExpiresAt        *time.Time `json:"expires_at"`
+	AppliesToVideo   *bool      `json:"applies_to_video"`
+	AppliesToImage   *bool      `json:"applies_to_image"`
+}
+
+// ProjectBudget assigns or creates a budget for a new project inside the same
+// transaction (RN-16).
+type ProjectBudget interface {
+	AssignToProjectTx(tx *sql.Tx, budgetID, projectID string) error
+	CreateDraftForProjectTx(tx *sql.Tx, projectID string, amountUSD float64, transferable, overEnabled *bool, overPct *float64, expires *time.Time, video, image *bool, actorID int64) (string, error)
+	DeactivateProjectBudgets(projectID string, actorID int64) error
 }
 
 type UpdateEventRequest struct {
@@ -213,11 +236,23 @@ func scanEvent(ev *Event, sc interface {
 		&ev.CreatedAt, &ev.UpdatedAt, &ev.DeletedAt)
 }
 
+// Begin starts a transaction on the tenant database (project creation + budget).
+func (s *Store) Begin() (*sql.Tx, error) { return s.db.Begin() }
+
 func (s *Store) CreateEvent(ev *Event) error {
+	return s.CreateEventTx(s.db, ev)
+}
+
+type rowQuerier interface {
+	QueryRow(query string, args ...interface{}) *sql.Row
+}
+
+// CreateEventTx inserts the event using the given db or transaction.
+func (s *Store) CreateEventTx(q rowQuerier, ev *Event) error {
 	query := `INSERT INTO events (id, name, description, metadata, venue, starts_at, ends_at, status, active)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING created_at, updated_at`
-	return s.db.QueryRow(query, ev.ID, ev.Name, ev.Description,
+	return q.QueryRow(query, ev.ID, ev.Name, ev.Description,
 		nullIfEmpty(ev.Metadata), ev.Venue, ev.StartsAt, ev.EndsAt,
 		ev.Status, ev.Active).Scan(&ev.CreatedAt, &ev.UpdatedAt)
 }
@@ -590,10 +625,14 @@ func nullIfEmpty(s string) interface{} {
 
 // Service implements the event domain logic.
 type Service struct {
-	store *Store
+	store  *Store
+	budget ProjectBudget
 }
 
 func NewService(store *Store) *Service { return &Service{store: store} }
+
+// SetBudget wires the budget integration for project creation.
+func (s *Service) SetBudget(b ProjectBudget) { s.budget = b }
 
 func (s *Service) CreateEvent(req *CreateEventRequest) (*Event, error) {
 	ev := &Event{
@@ -601,7 +640,27 @@ func (s *Service) CreateEvent(req *CreateEventRequest) (*Event, error) {
 		Metadata: req.Metadata, Venue: req.Venue, StartsAt: req.StartsAt, EndsAt: req.EndsAt,
 		Status: "draft", Active: true,
 	}
-	if err := s.store.CreateEvent(ev); err != nil {
+	// Proyecto y presupuesto (asignación o creación) van en la misma transacción.
+	tx, err := s.store.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if err := s.store.CreateEventTx(tx, ev); err != nil {
+		return nil, err
+	}
+	if s.budget != nil && (req.BudgetID != "" || req.NewBudget != nil) {
+		if req.NewBudget != nil {
+			nb := req.NewBudget
+			_, err = s.budget.CreateDraftForProjectTx(tx, ev.ID, nb.AmountUSD, nb.Transferable, nb.OverspendEnabled, nb.OverspendCapPct, nb.ExpiresAt, nb.AppliesToVideo, nb.AppliesToImage, req.ActorUserID)
+		} else {
+			err = s.budget.AssignToProjectTx(tx, req.BudgetID, ev.ID)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	return ev, nil
@@ -655,7 +714,18 @@ func (s *Service) UpdateEvent(id string, req *UpdateEventRequest) (*Event, error
 	return s.store.GetEventByID(id)
 }
 
-func (s *Service) SoftDeleteEvent(id string) error { return s.store.SoftDeleteEvent(id) }
+func (s *Service) SoftDeleteEvent(id string, actorID int64) error {
+	if err := s.store.SoftDeleteEvent(id); err != nil {
+		return err
+	}
+	// Un proyecto borrado no puede dejar su presupuesto activo.
+	if s.budget != nil {
+		if err := s.budget.DeactivateProjectBudgets(id, actorID); err != nil {
+			return fmt.Errorf("evento eliminado, pero no se pudo desactivar su presupuesto: %w", err)
+		}
+	}
+	return nil
+}
 
 // GetEventWithPrograms returns the full run-of-show tree.
 func (s *Service) GetEventWithPrograms(id string) (*EventWithPrograms, error) {
@@ -939,9 +1009,10 @@ func (h *Handler) Create(c *gin.Context) {
 		utils.BadRequest(c, err.Error())
 		return
 	}
+	req.ActorUserID = utils.UserIDFromContext(c)
 	ev, err := h.svc.CreateEvent(&req)
 	if err != nil {
-		utils.InternalError(c, err.Error())
+		utils.BadRequest(c, err.Error())
 		return
 	}
 	utils.Created(c, ev)
@@ -992,7 +1063,7 @@ func (h *Handler) Update(c *gin.Context) {
 
 // SoftDelete handles DELETE /events/:id
 func (h *Handler) SoftDelete(c *gin.Context) {
-	if err := h.svc.SoftDeleteEvent(c.Param("id")); err != nil {
+	if err := h.svc.SoftDeleteEvent(c.Param("id"), utils.UserIDFromContext(c)); err != nil {
 		if errors.Is(err, ErrEventNotFound) {
 			utils.NotFound(c, err.Error())
 			return

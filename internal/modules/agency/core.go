@@ -90,6 +90,8 @@ type Core struct {
 	// modelPrefsCheck vets a model name against the master + tenant curation
 	// (nil = unwired, everything routable passes).
 	modelPrefsCheck func(modelName string) error
+	// budgetHook debita/libera el presupuesto en video e imagen (nil = sin presupuestos).
+	budgetHook BudgetHook
 	mu              sync.RWMutex
 }
 
@@ -458,9 +460,29 @@ func (s *Core) GenerateUnified(req *GenerateRequest) (*GenerateResponse, error) 
 	apiPayload := gen.BuildPayload(genReq)
 	apiPayloadBytes, _ := json.Marshal(apiPayload)
 
+	// Presupuesto: reserva del costo estimado antes de llamar al proveedor.
+	// Solo video e imagen descuentan; texto y modalidades no cubiertas pasan.
+	budgetChargeID := ""
+	if s.budgetHook != nil {
+		preEstimate := 0.0
+		if calc := s.pickCalculator(modelName); calc != nil {
+			preEstimate = calc.CalculateEstimated(genReq)
+		}
+		chargeID, bErr := s.budgetHook.Reserve(int64(req.UserID), req.EventID, string(m.Modality), preEstimate)
+		if bErr != nil {
+			errLog = bErr.Error()
+			return nil, bErr
+		}
+		budgetChargeID = chargeID
+	}
+
 	genStart := time.Now()
 	result, err := gen.Generate(genReq)
 	genDur := time.Since(genStart).Milliseconds()
+	if err != nil && s.budgetHook != nil && budgetChargeID != "" {
+		// La llamada al proveedor no llegó a crear tarea: se libera la reserva.
+		_ = s.budgetHook.Refund(budgetChargeID)
+	}
 
 	// Log server communication with the actual request body
 	if s.commStore != nil {
@@ -503,6 +525,9 @@ func (s *Core) GenerateUnified(req *GenerateRequest) (*GenerateResponse, error) 
 		status = result.Status
 		if len(result.Outputs) > 0 {
 			outputs = result.Outputs
+		}
+		if s.budgetHook != nil && budgetChargeID != "" && taskID != "" {
+			_ = s.budgetHook.AttachTask(budgetChargeID, taskID)
 		}
 		// Backfill the submit trace with the task ID so the generate (POST)
 		// and poll (GET) rows of the same task group into one record.
@@ -657,6 +682,11 @@ func (s *Core) GenerateUnified(req *GenerateRequest) (*GenerateResponse, error) 
 		Result:       storedResult,
 	}
 	s.mu.Unlock()
+
+	// Presupuesto: captura o devolución cuando la tarea termina en el submit.
+	if terminal && s.budgetHook != nil && taskID != "" {
+		_ = s.budgetHook.SettleByTask(taskID, status, estimatedCost)
+	}
 
 	// A terminal task is never polled — notify here.
 	if terminal {
@@ -1174,6 +1204,16 @@ func (s *Core) updateLogWithFinalStatus(taskID string, result *GeneratorResult) 
 			fmt.Printf("failed to refund provider cost for task %s: %v\n", taskID, refundErr)
 		} else if refunded > 0 {
 			log.Printf("[spend] task=%q refunded (failed/nsfw/canceled: not charged)", taskID)
+		}
+	}
+	// Presupuesto: captura con el costo real (o estimado) o devolución en fallo.
+	if s.budgetHook != nil {
+		cost := logEntry.EstimatedCost
+		if result.Status == config.STATUS_FAILED || result.Status == config.STATUS_CANCELLED {
+			cost = 0
+		}
+		if err := s.budgetHook.SettleByTask(taskID, result.Status, cost); err != nil {
+			log.Printf("[budget] settle task=%q: %v", taskID, err)
 		}
 	}
 }

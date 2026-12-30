@@ -132,6 +132,11 @@ func (s *Core) BackfillMissingCosts(limit int) BackfillResult {
 			log.Printf("[backfill] update %s: %v", row.TaskID, err)
 			continue
 		}
+		if s.budgetHook != nil && cost > 0 {
+			if err := s.budgetHook.BackfillRealCost(row.TaskID, cost); err != nil {
+				log.Printf("[budget] backfill task=%q: %v", row.TaskID, err)
+			}
+		}
 		res.Updated++
 	}
 	log.Printf("[backfill] scanned=%d updated=%d", res.Scanned, res.Updated)

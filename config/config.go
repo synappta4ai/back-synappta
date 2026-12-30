@@ -76,6 +76,14 @@ type Config struct {
 	PushVapidPrivateKey string
 	PushVapidSubject    string
 
+	// SMTP global (un solo remitente para todos los tenants).
+	SMTPHost     string
+	SMTPPort     string
+	SMTPUser     string
+	SMTPPassword string
+	SMTPFrom     string
+	SMTPTLS      bool
+
 	// DB connection pool limits
 	DBMaxOpenConns    int
 	DBMaxIdleConns    int
@@ -242,6 +250,13 @@ func Load() *Config {
 		PushVapidPublicKey:  os.Getenv("PUSH_VAPID_PUBLIC_KEY"),
 		PushVapidPrivateKey: os.Getenv("PUSH_VAPID_PRIVATE_KEY"),
 		PushVapidSubject:    getEnv("PUSH_VAPID_SUBJECT", "mailto:admin@synapta.local"),
+
+		SMTPHost:     strings.TrimSpace(os.Getenv("SMTP_HOST")),
+		SMTPPort:     getEnv("SMTP_PORT", "587"),
+		SMTPUser:     os.Getenv("SMTP_USER"),
+		SMTPPassword: os.Getenv("SMTP_PASSWORD"),
+		SMTPFrom:     strings.TrimSpace(os.Getenv("SMTP_FROM")),
+		SMTPTLS:      getEnv("SMTP_TLS", "true") != "false",
 
 		DBMaxOpenConns:    dbMaxOpen,
 		DBMaxIdleConns:    dbMaxIdle,

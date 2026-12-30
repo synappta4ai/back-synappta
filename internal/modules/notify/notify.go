@@ -265,6 +265,16 @@ func NewService(store *Store) *Service { return &Service{store: store} }
 // routing; channels are tenant-level today). Fire-and-forget: failures are
 // logged, never returned.
 func (s *Service) SendToUser(userID int64, title, body string, data map[string]string) {
+	s.dispatch(title, body, "")
+}
+
+// SendToChannel posts a message only through the given channel (matched by
+// name or id). Unknown/inactive channels are logged and skipped.
+func (s *Service) SendToChannel(channel, title, body string) {
+	s.dispatch(title, body, strings.TrimSpace(channel))
+}
+
+func (s *Service) dispatch(title, body, channel string) {
 	channels, err := s.store.ListEnabled()
 	if err != nil {
 		log.Printf("[notify] list enabled channels: %v", err)
@@ -277,8 +287,13 @@ func (s *Service) SendToUser(userID int64, title, body string, data map[string]s
 	if strings.TrimSpace(body) != "" {
 		message += "\n" + strings.TrimSpace(body)
 	}
+	sent := 0
 	for i := range channels {
 		c := channels[i]
+		if channel != "" && c.ID != channel && c.Name != channel {
+			continue
+		}
+		sent++
 		sender, err := shoutrrr.CreateSender(c.URL)
 		if err != nil {
 			log.Printf("[notify] channel %q: %v", c.Name, err)
@@ -291,6 +306,9 @@ func (s *Service) SendToUser(userID int64, title, body string, data map[string]s
 				}
 			}
 		}
+	}
+	if channel != "" && sent == 0 {
+		log.Printf("[notify] channel %q not found or disabled; alert skipped", channel)
 	}
 }
 

@@ -563,6 +563,11 @@ func (s *Core) RecoverTaskCost(taskID, preference string) (*CostRecoveryTrace, e
 	} else {
 		trace.After = CostRecoveryRow{EstimatedCost: usd, CostCredits: credits, CostSource: source}
 	}
+	if applied > 0 && s.budgetHook != nil && trace.After.EstimatedCost > 0 {
+		if berr := s.budgetHook.BackfillRealCost(row.TaskID, trace.After.EstimatedCost); berr != nil {
+			log.Printf("[budget] recovery task=%q: %v", row.TaskID, berr)
+		}
+	}
 	s.recordRecoveredEstimate(row, genTrace, estStep.Endpoint, payloadBody, usd, credits, source)
 	return trace, nil
 }

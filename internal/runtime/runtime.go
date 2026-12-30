@@ -29,6 +29,7 @@ import (
 	agencytext "synapta/internal/modules/agency/text"
 	agencyvideo "synapta/internal/modules/agency/video"
 	"synapta/internal/modules/assignment"
+	"synapta/internal/modules/budget"
 	"synapta/internal/modules/credential"
 	"synapta/internal/modules/event"
 	"synapta/internal/modules/file"
@@ -84,6 +85,7 @@ type Bundle struct {
 	Notify      *notify.Handler
 	Credentials *credential.Handler
 	Agency      *agency.Handler
+	Budgets     *budget.Handler
 
 	// Flows persiste el estado del flujo /agency por (usuario, agente)
 	// sobre agency_flows (schema del tenant).
@@ -399,6 +401,12 @@ func (m *Manager) CredentialsFor(c *gin.Context) (*credential.Handler, bool) {
 	return b.Credentials, ok
 }
 
+// BudgetFor returns the budget handler for the request's tenant.
+func (m *Manager) BudgetFor(c *gin.Context) (*budget.Handler, bool) {
+	b, ok := m.Resolve(c)
+	return b.Budgets, ok
+}
+
 // AgencyCoreFor returns the agency core for the request's tenant.
 func (m *Manager) AgencyCoreFor(c *gin.Context) (*agency.Core, bool) {
 	b, ok := m.Resolve(c)
@@ -480,6 +488,18 @@ func (m *Manager) build(t *tenancy.Tenant) (*Bundle, error) {
 	notifySvc := notify.NewService(notify.NewStore(pool, m.cfg.EncryptionKey))
 	core.SetChannelNotifier(notifySvc)
 	core.SetNotificationsChecker(m.notificationsChecker)
+	// Presupuestos: store/servicio por tenant + hook de generación + alta de proyecto.
+	budgetSvc := budget.NewService(budget.NewStore(pool))
+	budgetSvc.SetMailer(m.cfg)
+	budgetSvc.SetChannelNotifier(func(channel, title, body string, data map[string]string) {
+		if channel == "" {
+			notifySvc.SendToUser(0, title, body, data)
+			return
+		}
+		notifySvc.SendToChannel(channel, title, body)
+	})
+	core.SetBudgetHook(budgetSvc)
+	eventSvc.SetBudget(budgetSvc)
 	// Generated media follows the same rule as uploads: the tenant's bucket
 	// when configured, local disk otherwise.
 	core.SetOutputPublisher(fileSvc)
@@ -561,6 +581,7 @@ func (m *Manager) build(t *tenancy.Tenant) (*Bundle, error) {
 		Notify:      notify.NewHandler(notifySvc),
 		Credentials: credential.NewHandler(credStore),
 		Agency:      agency.NewHandler(core),
+		Budgets:     budget.NewHandler(budgetSvc),
 		Flows:       toolkit.NewPGFlows(pool),
 		agencyCore:  core,
 	}, nil

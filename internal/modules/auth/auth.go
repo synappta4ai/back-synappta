@@ -297,9 +297,27 @@ func (s *Store) UpdateAvatarPreference(userID int64, fileID, url string) error {
 // notifications (video completado, etc.) under preferences.notifications.
 func (s *Store) UpdateNotificationsPreference(userID int64, enabled bool) error {
 	result, err := s.db.Exec(
-		`UPDATE users SET preferences = jsonb_set(COALESCE(preferences, '{}'), '{notifications,enabled}', to_jsonb($1::boolean), true),
+		`UPDATE users SET preferences = jsonb_set(COALESCE(preferences, '{}'::jsonb), '{notifications}',
+			COALESCE(preferences->'notifications', '{}'::jsonb) || jsonb_build_object('enabled', $1::boolean), true),
 		updated_at = NOW() WHERE id = $2 AND deleted_at IS NULL`,
 		enabled, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		return errors.New("user not found")
+	}
+	return nil
+}
+
+// UpdateGuidePreference stores the user's choice to hide the quick guide
+// under preferences.guide.hidden. Absent means visible (false).
+func (s *Store) UpdateGuidePreference(userID int64, hidden bool) error {
+	result, err := s.db.Exec(
+		`UPDATE users SET preferences = jsonb_set(COALESCE(preferences, '{}'::jsonb), '{guide}',
+			COALESCE(preferences->'guide', '{}'::jsonb) || jsonb_build_object('hidden', $1::boolean), true),
+		updated_at = NOW() WHERE id = $2 AND deleted_at IS NULL`,
+		hidden, userID)
 	if err != nil {
 		return err
 	}
@@ -584,6 +602,38 @@ func (s *Service) UpdateNotificationsPreferences(userID int64, enabled bool) err
 	return s.store.UpdateNotificationsPreference(userID, enabled)
 }
 
+// GuidePreferences controls whether the quick guide is hidden for the user.
+// Hidden defaults to false when the user never set it.
+type GuidePreferences struct {
+	Hidden bool `json:"hidden"`
+}
+
+// GetGuidePreferences returns the user's quick-guide visibility preference.
+func (s *Service) GetGuidePreferences(userID int64) (GuidePreferences, error) {
+	prefs, err := s.store.GetUserPreferences(userID)
+	if err != nil {
+		return GuidePreferences{}, err
+	}
+	guideRaw, ok := prefs["guide"]
+	if !ok {
+		return GuidePreferences{Hidden: false}, nil
+	}
+	guideBytes, err := json.Marshal(guideRaw)
+	if err != nil {
+		return GuidePreferences{}, err
+	}
+	var guide GuidePreferences
+	if err := json.Unmarshal(guideBytes, &guide); err != nil {
+		return GuidePreferences{}, err
+	}
+	return guide, nil
+}
+
+// UpdateGuidePreferences saves the user's quick-guide visibility preference.
+func (s *Service) UpdateGuidePreferences(userID int64, hidden bool) error {
+	return s.store.UpdateGuidePreference(userID, hidden)
+}
+
 // NotificationsAllowed reports whether the user opted into async
 // notifications. Unknown users and read errors default to allowed so a
 // missing preference never blocks the pre-existing push flow.
@@ -861,6 +911,40 @@ func (h *Handler) UpdateNotifications(c *gin.Context) {
 	utils.Success(c, req)
 }
 
+// GetGuide handles GET /user/preferences/guide
+func (h *Handler) GetGuide(c *gin.Context) {
+	id := utils.UserIDFromContext(c)
+	if id <= 0 {
+		utils.Unauthorized(c, "invalid token")
+		return
+	}
+	guide, err := h.svc.GetGuidePreferences(id)
+	if err != nil {
+		utils.InternalError(c, err.Error())
+		return
+	}
+	utils.Success(c, guide)
+}
+
+// UpdateGuide handles PUT /user/preferences/guide
+func (h *Handler) UpdateGuide(c *gin.Context) {
+	id := utils.UserIDFromContext(c)
+	if id <= 0 {
+		utils.Unauthorized(c, "invalid token")
+		return
+	}
+	var req GuidePreferences
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.BadRequest(c, err.Error())
+		return
+	}
+	if err := h.svc.UpdateGuidePreferences(id, req.Hidden); err != nil {
+		utils.InternalError(c, err.Error())
+		return
+	}
+	utils.Success(c, req)
+}
+
 // ListUsers handles GET /admin/users
 func (h *Handler) ListUsers(c *gin.Context) {
 	users, err := h.svc.ListUsers()
@@ -917,6 +1001,8 @@ func (m *Module) Register(rg *gin.RouterGroup, authMw, _, adminMw gin.HandlerFun
 		user.PUT("/profile/avatar", m.hdl.UpdateAvatar)
 		user.GET("/preferences/notifications", m.hdl.GetNotifications)
 		user.PUT("/preferences/notifications", m.hdl.UpdateNotifications)
+		user.GET("/preferences/guide", m.hdl.GetGuide)
+		user.PUT("/preferences/guide", m.hdl.UpdateGuide)
 	}
 
 	adm := rg.Group("/admin")

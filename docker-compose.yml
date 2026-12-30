@@ -22,6 +22,13 @@ services:
       # gRPC + artifact server. Sin worker, el catálogo downloaded no aparece.
       - BM_WORKER_ADDR=${BM_WORKER_ADDR}
       - BM_WORKER_ARTIFACT_BASE=${BM_WORKER_ARTIFACT_BASE}
+      # SMTP global (un solo remitente para todos los tenants).
+      - SMTP_HOST=${SMTP_HOST}
+      - SMTP_PORT=${SMTP_PORT}
+      - SMTP_USER=${SMTP_USER}
+      - SMTP_PASSWORD=${SMTP_PASSWORD}
+      - SMTP_FROM=${SMTP_FROM}
+      - SMTP_TLS=${SMTP_TLS}
     ports:
       - "${PORT}:${PORT}"
     volumes:
