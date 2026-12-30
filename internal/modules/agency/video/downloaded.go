@@ -860,7 +860,7 @@ func storeArtifact(workerPath, jobID, workerAddr string) string {
 		}
 	}
 	log.Printf("[downloaded] job %s artifact %q not retrievable (no shared disk, no artifact server: "+
-		"definí BM_WORKER_ARTIFACT_BASE o usá el camino bridge)", jobID, name)
+		"define BM_WORKER_ARTIFACT_BASE o usa el camino bridge)", jobID, name)
 	return ""
 }
 

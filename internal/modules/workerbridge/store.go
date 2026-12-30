@@ -713,7 +713,7 @@ func (s *Store) ExpireUpdates(ctx context.Context, tenantID int64, timeout time.
 		UPDATE worker_registry
 		SET update_failure = jsonb_build_object(
 		        'id', requested_update->>'id',
-		        'error', 'el worker no volvió después de reiniciarse; revisá la máquina',
+		        'error', 'el worker no volvió después de reiniciarse; revisa la máquina',
 		        'at', to_jsonb(NOW())),
 		    requested_update = NULL, updated_at = NOW()
 		WHERE tenant_id = $1

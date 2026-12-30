@@ -606,7 +606,7 @@ func (m *Module) AdminRequestUpdate(c *gin.Context) {
 			reported = "sin versión reportada"
 		}
 		utils.Conflict(c, "el worker de esa GPU ("+reported+") no reporta el resultado de una "+
-			"actualización remota: ejecutá el instalador una vez en esa máquina y desde ahí se "+
+			"actualización remota: ejecuta el instalador una vez en esa máquina y desde ahí se "+
 			"actualiza sola")
 		return
 	}

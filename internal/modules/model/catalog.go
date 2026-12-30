@@ -26,6 +26,9 @@ const (
 	ProviderGemini     CredentialProvider = "gemini"
 	ProviderAnthropic  CredentialProvider = "anthropic"
 	ProviderHiggsfield CredentialProvider = "higgsfield"
+	// ProviderMuapi is MuAPI: one API in front of many video models. Models
+	// are named "muapi/<model-id>" and each id is its own route.
+	ProviderMuapi CredentialProvider = "muapi"
 )
 
 // ModelType distinguishes how a model is served:
@@ -462,6 +465,67 @@ var catalog = []Model{
 			Ratios:      []string{"16:9", "9:16", "1:1", "4:3", "3:4"},
 			Resolutions: []string{"720p", "1080p"},
 			Durations:   []int{3, 5, 8, 10, 15},
+		},
+	},
+
+	// ─── Video (MuAPI) ────────────────────────────────────────
+	// MuAPI hosts third-party models behind one key. The name carries the
+	// provider prefix ("muapi/<model-id>") and each model id is its own
+	// route under /api/v1. Durations and resolutions are the ones the
+	// provider declares per model; empty means "whatever the provider
+	// defaults to".
+	{
+		Name: "muapi/veo3-fast-text-to-video", Modality: ModalityVideo,
+		Generator: "muapi", CredentialProvider: ProviderMuapi,
+		BaseURL:     "https://api.muapi.ai",
+		Endpoint:    "/api/v1/veo3-fast-text-to-video",
+		DisplayName: "Veo 3 Fast (MuAPI)",
+		Defaults: Defaults{
+			Ratios: []string{"16:9", "9:16"},
+		},
+	},
+	{
+		Name: "muapi/veo3.1-text-to-video", Modality: ModalityVideo,
+		Generator: "muapi", CredentialProvider: ProviderMuapi,
+		BaseURL:     "https://api.muapi.ai",
+		Endpoint:    "/api/v1/veo3.1-text-to-video",
+		DisplayName: "Veo 3.1 (MuAPI)",
+		Defaults: Defaults{
+			Ratios: []string{"16:9", "9:16"},
+		},
+	},
+	{
+		Name: "muapi/kling-v2.5-turbo-pro-t2v", Modality: ModalityVideo,
+		Generator: "muapi", CredentialProvider: ProviderMuapi,
+		BaseURL:     "https://api.muapi.ai",
+		Endpoint:    "/api/v1/kling-v2.5-turbo-pro-t2v",
+		DisplayName: "Kling 2.5 Turbo Pro (MuAPI)",
+		Defaults: Defaults{
+			Ratios:    []string{"16:9", "9:16", "1:1"},
+			Durations: []int{5, 10},
+		},
+	},
+	{
+		Name: "muapi/wan2.2-text-to-video", Modality: ModalityVideo,
+		Generator: "muapi", CredentialProvider: ProviderMuapi,
+		BaseURL:     "https://api.muapi.ai",
+		Endpoint:    "/api/v1/wan2.2-text-to-video",
+		DisplayName: "Wan 2.2 (MuAPI)",
+		Defaults: Defaults{
+			Ratios:      []string{"16:9", "9:16"},
+			Resolutions: []string{"480p", "720p"},
+			Durations:   []int{5, 8},
+		},
+	},
+	{
+		Name: "muapi/openai-sora-2-text-to-video", Modality: ModalityVideo,
+		Generator: "muapi", CredentialProvider: ProviderMuapi,
+		BaseURL:     "https://api.muapi.ai",
+		Endpoint:    "/api/v1/openai-sora-2-text-to-video",
+		DisplayName: "Sora 2 (MuAPI)",
+		Defaults: Defaults{
+			Ratios:    []string{"16:9", "9:16"},
+			Durations: []int{4, 8, 12, 16, 20},
 		},
 	},
 }

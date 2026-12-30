@@ -56,7 +56,7 @@ const (
 // antes de inventar datos).
 const toolsSystemHint = `
 
-Tenés herramientas para operar la plataforma Synapta del usuario: listar y crear proyectos, listar modelos, generar videos e imágenes, consultar el estado de las generaciones y cancelar tareas. Usalas antes de responder cuando la respuesta dependa de datos reales (qué proyectos existen, qué modelos hay, cómo va una generación). Nunca inventes ids ni estados: si necesitás un dato, consultalo con la herramienta. Cuando generes un video o una imagen, informá el task_id para que el usuario pueda seguirlo en la cola.`
+Tienes herramientas para operar la plataforma Synapta del usuario: listar y crear proyectos, listar modelos, generar videos e imágenes, consultar el estado de las generaciones y cancelar tareas. Úsalas antes de responder cuando la respuesta dependa de datos reales (qué proyectos existen, qué modelos hay, cómo va una generación). Nunca inventes ids ni estados: si necesitas un dato, consúltalo con la herramienta. Cuando generes un video o una imagen, informa el task_id para que el usuario pueda seguirlo en la cola.`
 
 const (
 	// convMaxMsgs guarda los últimos mensajes por conversación (10 turnos).
@@ -155,7 +155,7 @@ func (m *Module) directChat(c *gin.Context, req chatRequest, hdl *credential.Han
 	system := persona.ChatSystem
 	if isAssistantWorkflow(req.Workflow) {
 		if screen := strings.TrimSpace(req.Context); screen != "" {
-			system += "\n\nContexto de navegación: el usuario está viendo " + screen + ". Si la pregunta es sobre esta pantalla, usá ese contexto."
+			system += "\n\nContexto de navegación: el usuario está viendo " + screen + ". Si la pregunta es sobre esta pantalla, usa ese contexto."
 		}
 	}
 	if deps != nil {
@@ -313,7 +313,7 @@ func (m *Module) artifactTurn(c *gin.Context, req chatRequest, hdl *credential.H
 		if len(questions) == 0 {
 			// El modelo pidió información sin concretar preguntas: no se
 			// cierra el turno en vacío.
-			questions = []string{"El agente necesita más información para continuar: completá el brief del paso o consultá qué falta."}
+			questions = []string{"El agente necesita más información para continuar: completa el brief del paso o consulta qué falta."}
 		}
 		sseWrite(c, "questions", map[string]any{
 			"step":      spec.Step,
@@ -420,7 +420,7 @@ func artifactUserMessage(req chatRequest, spec artifactSpec) string {
 		sb.WriteString(camera)
 		sb.WriteString("\n\n")
 	}
-	sb.WriteString("Respondé EXCLUSIVAMENTE con el JSON de la SALIDA de ese paso, sin markdown ni texto alrededor.")
+	sb.WriteString("Responde EXCLUSIVAMENTE con el JSON de la SALIDA de ese paso, sin markdown ni texto alrededor.")
 	return sb.String()
 }
 
@@ -497,7 +497,7 @@ func defaultLLMModel(provider string) string {
 // asistente. maxTokens acota la respuesta (chat vs. artefacto).
 func llmAnswer(ctx context.Context, client *http.Client, provider string, cred *credential.Resolve, model, system string, msgs []chatMsg, maxTokens int) (string, error) {
 	if provider != credential.ProviderOpenRouter && provider != credential.ProviderAnthropic {
-		return "", fmt.Errorf("provider %q sin soporte directo: usá openrouter o anthropic", provider)
+		return "", fmt.Errorf("provider %q sin soporte directo: usa openrouter o anthropic", provider)
 	}
 	anthropic := provider == credential.ProviderAnthropic
 

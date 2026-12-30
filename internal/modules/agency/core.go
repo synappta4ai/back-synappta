@@ -1541,6 +1541,11 @@ func defaultBaseURLFor(p string) string {
 		return "https://generativelanguage.googleapis.com/v1beta"
 	case "anthropic":
 		return "https://api.anthropic.com/v1"
+	case "muapi":
+		// MuAPI models carry their own route (/api/v1/<model-id>); this is
+		// only the origin used when neither the credential nor the catalog
+		// sets a base URL.
+		return "https://api.muapi.ai"
 	case "ollama", "lmstudio":
 		return model.DefaultLocalBaseURL(model.CredentialProvider(p))
 	default:
